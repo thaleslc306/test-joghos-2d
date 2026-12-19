@@ -15,11 +15,11 @@
     const h = window.innerHeight;
     canvas.width = w;
     canvas.height = h;
-    // Mantém os elementos em tamanho normal (sem dar zoom gigante na tela cheia)
+    // Mantém os elementos em tamanho normal e eleva a base do chão para equilibrar céu/chão
     viewScale = h < LOGICAL_HEIGHT ? h / LOGICAL_HEIGHT : Math.min(1.25, Math.max(1, h / 820));
     logicalWidth = w / viewScale;
     logicalHeight = h / viewScale;
-    worldOffsetY = Math.max(0, logicalHeight - LOGICAL_HEIGHT);
+    worldOffsetY = Math.max(0, logicalHeight - LOGICAL_HEIGHT - 90);
   }
   window.addEventListener("resize", resizeCanvas);
   resizeCanvas();
@@ -333,7 +333,7 @@
           shields.push({ x: wx + TILE / 2, y: wy + TILE / 2, r: 16, collected: false });
           grid[r][c] = ".";
         } else if (ch === "^") {
-          spikes.push({ x: wx + 4, y: wy + TILE - 22, w: TILE - 8, h: 22, tileX: wx, tileY: wy });
+          spikes.push({ x: wx + 8, y: wy + TILE - 16, w: TILE - 16, h: 16, tileX: wx, tileY: wy });
           grid[r][c] = ".";
         } else if (ch === "F") {
           goal = { x: wx + 4, y: wy - TILE * 0.4, w: TILE - 8, h: TILE * 1.4, tileX: wx, tileY: wy };
@@ -410,6 +410,15 @@
       a.y < b.y + b.h &&
       a.y + a.h > b.y
     );
+  }
+
+  function insetRect(r, padX, padY) {
+    return {
+      x: r.x + padX,
+      y: r.y + padY,
+      w: Math.max(4, r.w - padX * 2),
+      h: Math.max(4, r.h - padY * 2),
+    };
   }
 
   function handleHazardHit(sourceX) {
@@ -621,9 +630,10 @@
       }
     }
 
-    // 8. Espinhos
+    // 8. Espinhos (caixa de dano justa, só quando encostar mesmo)
+    const playerHitbox = insetRect(player, 5, 4);
     for (const sp of spikes) {
-      if (rectOverlap(player, sp)) {
+      if (rectOverlap(playerHitbox, sp)) {
         handleHazardHit(sp.x + sp.w / 2);
         if (gameState !== "playing") return;
       }
@@ -649,7 +659,8 @@
         en.x = nextX;
       }
 
-      if (rectOverlap(player, en)) {
+      const enHitbox = insetRect(en, 7, 8);
+      if (rectOverlap(playerHitbox, enHitbox)) {
         handleHazardHit(en.x + en.w / 2);
         if (gameState !== "playing") return;
       }
@@ -731,30 +742,44 @@
     const platM = imgs[`${prefix}_plat_m`];
     const platR = imgs[`${prefix}_plat_r`];
     const hazardLiquid = imgs[isSand ? "lava_top" : "water_top"];
+    const deepLiquid = imgs[isSand ? "lava" : "water"];
 
     const startCol = Math.max(0, Math.floor(cameraX / TILE));
     const endCol = Math.min(mapCols - 1, Math.ceil((cameraX + logicalWidth) / TILE));
+    const extraBottomPx = Math.max(0, logicalHeight - worldOffsetY - LOGICAL_HEIGHT);
+    const extraRows = Math.ceil(extraBottomPx / TILE);
 
-    for (let r = 0; r < ROWS; r++) {
+    // 1º: Desenha água (Mundo 1) ou lava/areia líquida (Mundo 2) nos buracos,
+    // antes dos blocos de chão para nunca invadir nem comer as bordas.
+    if (hazardLiquid) {
+      const waveY = Math.sin(animTime * 1.5) * 1.5;
       for (let c = startCol; c <= endCol; c++) {
-        const ch = grid[r][c];
+        if (grid[ROWS - 1][c] === ".") {
+          const dx = Math.floor(c * TILE - cameraX);
+          const dy = (ROWS - 1) * TILE;
+          ctx.drawImage(hazardLiquid, dx, dy + 8 + waveY, TILE + 1, TILE - 6);
+          if (deepLiquid) {
+            for (let er = 1; er <= extraRows; er++) {
+              ctx.drawImage(deepLiquid, dx, (ROWS - 1 + er) * TILE, TILE + 1, TILE + 1);
+            }
+          }
+        }
+      }
+    }
+
+    // 2º: Desenha os blocos sólidos e plataformas por cima
+    for (let r = 0; r < ROWS + extraRows; r++) {
+      const sampleRow = r < ROWS ? r : ROWS - 1;
+      for (let c = startCol; c <= endCol; c++) {
+        const ch = grid[sampleRow][c];
+        if (ch === "." || (r >= ROWS && ch !== "#")) continue;
         const dx = Math.floor(c * TILE - cameraX);
         const dy = r * TILE;
 
-        if (ch === ".") {
-          // Desenha água (Mundo 1) ou lava/areia líquida (Mundo 2) com movimento bem sutil
-          if (r === ROWS - 1 && hazardLiquid) {
-            const waveY = Math.sin(animTime * 1.6 + c * 0.8) * 1.3;
-            const waveX = Math.cos(animTime * 1.2) * 1.0;
-            ctx.drawImage(hazardLiquid, dx + waveX - 2, dy + 8 + waveY, TILE + 5, TILE - 4);
-          }
-          continue;
-        }
-
         if (ch === "#") {
-          const hasAbove = r > 0 && grid[r - 1][c] === "#";
-          const hasLeft = c > 0 && grid[r][c - 1] === "#";
-          const hasRight = c < mapCols - 1 && grid[r][c + 1] === "#";
+          const hasAbove = r > 0 && grid[Math.min(r - 1, ROWS - 1)][c] === "#";
+          const hasLeft = c > 0 && grid[sampleRow][c - 1] === "#";
+          const hasRight = c < mapCols - 1 && grid[sampleRow][c + 1] === "#";
           let img = centerImg;
           if (!hasAbove) {
             if (!hasLeft && hasRight) img = topLImg || topImg;
@@ -766,8 +791,8 @@
           }
           if (img) ctx.drawImage(img, dx, dy, TILE + 1, TILE + 1);
         } else if (ch === "=") {
-          const leftSame = c > 0 && grid[r][c - 1] === "=";
-          const rightSame = c < mapCols - 1 && grid[r][c + 1] === "=";
+          const leftSame = c > 0 && grid[sampleRow][c - 1] === "=";
+          const rightSame = c < mapCols - 1 && grid[sampleRow][c + 1] === "=";
           let img = platM;
           if (!leftSame && rightSame) img = platL;
           else if (leftSame && !rightSame) img = platR;
@@ -893,12 +918,19 @@
       }
     }
 
-    // Bandeira de saída
+    // Bandeira de saída + Porta logo após a bandeira
     if (goal) {
       const flagPrefix = levelData.theme === "sand" ? "flag_yellow" : "flag_green";
       const flagImg = Math.floor(animTime * 4) % 2 === 0 ? imgs[`${flagPrefix}_a`] : imgs[`${flagPrefix}_b`];
       if (flagImg) {
         ctx.drawImage(flagImg, Math.round(goal.tileX - cameraX), goal.tileY - 12, TILE, TILE + 12);
+      }
+      const doorX = Math.round(goal.tileX + TILE * 1.3 - cameraX);
+      if (imgs.door_open) {
+        ctx.drawImage(imgs.door_open, doorX, goal.tileY, TILE, TILE);
+      }
+      if (imgs.door_open_top) {
+        ctx.drawImage(imgs.door_open_top, doorX, goal.tileY - TILE, TILE, TILE);
       }
     }
 

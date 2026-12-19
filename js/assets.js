@@ -41,7 +41,13 @@ const Assets = (() => {
 
     // Water & Lava (para os buracos, estilo Sample A / Sample B)
     water_top: "assets/tiles/water_top.png",
+    water: "assets/tiles/water.png",
     lava_top: "assets/tiles/lava_top.png",
+    lava: "assets/tiles/lava.png",
+
+    // Porta de saída após a bandeira
+    door_open: "assets/tiles/door_open.png",
+    door_open_top: "assets/tiles/door_open_top.png",
 
     // Moving platform & props
     bridge: "assets/tiles/bridge.png",
