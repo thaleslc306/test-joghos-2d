@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aventura 2D — Colinas Verdes & Dunas do Sol</title>
+  <link rel="stylesheet" href="style.css?v=15" />
+</head>
+<body>
+  <div id="game-wrapper">
+    <canvas id="game-canvas" width="960" height="540"></canvas>
+
+    <!-- Botão Menu no topo central durante a fase -->
+    <div id="top-controls" style="display: none;">
+      <button id="btn-menu" title="Abrir Menu (Esc)">☰ Menu</button>
+    </div>
+
+    <!-- Tela Inicial -->
+    <div id="screen-menu" class="overlay active">
+      <div class="panel menu-panel">
+        <div class="badge">JOGO 2D DE PLATAFORMA</div>
+        <h1>Colinas Verdes &amp; Dunas do Sol</h1>
+        <p class="subtitle">Corra, pule, pegue moedas, use estrelas de escudo e chegue até a Bandeira do Sol!</p>
+
+        <div class="char-select">
+          <span>Escolha seu personagem:</span>
+          <div class="char-options" id="char-options">
+            <button class="char-btn active" data-char="green" title="Verde">
+              <img src="assets/tiles/hud_player_helmet_green.png" alt="Verde" />
+            </button>
+            <button class="char-btn" data-char="pink" title="Rosa">
+              <img src="assets/tiles/hud_player_helmet_pink.png" alt="Rosa" />
+            </button>
+            <button class="char-btn" data-char="purple" title="Roxo">
+              <img src="assets/tiles/hud_player_helmet_purple.png" alt="Roxo" />
+            </button>
+            <button class="char-btn" data-char="yellow" title="Amarelo">
+              <img src="assets/tiles/hud_player_helmet_yellow.png" alt="Amarelo" />
+            </button>
+            <button class="char-btn" data-char="beige" title="Bege">
+              <img src="assets/tiles/hud_player_helmet_beige.png" alt="Bege" />
+            </button>
+          </div>
+        </div>
+
+        <div class="worlds-grid" id="worlds-grid">
+          <div class="world-card world-1">
+            <h3>🌿 Mundo 1: Colinas Verdes</h3>
+            <div class="map-trail">
+              <button class="level-btn map-node" data-level="0">
+                <span class="node-dot">1</span>
+                <span class="node-label">Trilha dos Slimes</span>
+              </button>
+              <div class="trail-line"></div>
+              <button class="level-btn map-node" data-level="1">
+                <span class="node-dot">2</span>
+                <span class="node-label">Ponte dos Espinhos</span>
+              </button>
+            </div>
+          </div>
+          <div class="world-card world-2">
+            <h3>☀️ Mundo 2: Dunas do Sol</h3>
+            <div class="map-trail">
+              <button class="level-btn map-node" data-level="2">
+                <span class="node-dot">3</span>
+                <span class="node-label">Travessia das Dunas</span>
+              </button>
+              <div class="trail-line"></div>
+              <button class="level-btn map-node" data-level="3">
+                <span class="node-dot">4</span>
+                <span class="node-label">Bandeira do Sol</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <button id="btn-play" class="primary-btn">▶ Jogar desde o Início</button>
+
+        <div class="controls-hint">
+          <span><strong>Mover:</strong> A / D ou Setas</span>
+          <span><strong>Pular:</strong> Espaço / W / Seta ↑</span>
+          <span><strong>Reiniciar:</strong> R</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tela de Menu da Fase (Pausa) -->
+    <div id="screen-pause" class="overlay">
+      <div class="panel pause-panel">
+        <div class="badge">MENU DA FASE</div>
+        <h2>Jogo Pausado</h2>
+        <div class="pause-actions">
+          <button id="btn-pause-restart" class="secondary-btn">↻ Reiniciar Fase</button>
+          <div class="sound-row">
+            <button id="btn-pause-mute" class="secondary-btn">🔊 Som: Ligado</button>
+            <input id="slider-volume" type="range" min="0" max="100" value="100" title="Volume do som" />
+          </div>
+          <button id="btn-pause-map" class="secondary-btn">🗺 Voltar para o Mapa</button>
+          <button id="btn-pause-fullscreen" class="secondary-btn">⛶ Tela Cheia</button>
+          <button id="btn-pause-resume" class="primary-btn">▶ Continuar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tela de Fase Concluída -->
+    <div id="screen-level-clear" class="overlay">
+      <div class="panel">
+        <div class="badge success">FASE CONCLUÍDA!</div>
+        <h2 id="clear-title">Trilha dos Slimes</h2>
+        <p id="clear-stats" class="subtitle"></p>
+        <div class="modal-actions">
+          <button id="btn-next-level" class="primary-btn">Próxima Fase ▶</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tela de Game Over -->
+    <div id="screen-gameover" class="overlay">
+      <div class="panel">
+        <div class="badge danger">FIM DE JOGO</div>
+        <h2>Suas vidas acabaram!</h2>
+        <p class="subtitle">Você perdeu os 3 pontos de vida. Tente novamente!</p>
+        <div class="modal-actions">
+          <button id="btn-retry-game" class="primary-btn">↻ Tentar Novamente (3 Vidas)</button>
+          <button id="btn-gameover-menu" class="secondary-btn">☰ Menu</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tela de Vitória Final -->
+    <div id="screen-victory" class="overlay">
+      <div class="panel">
+        <div class="badge success">PARABÉNS! 🏆</div>
+        <h2>Você zerou o jogo!</h2>
+        <p id="victory-stats" class="subtitle"></p>
+        <div class="modal-actions">
+          <button id="btn-play-again" class="primary-btn">▶ Jogar Novamente</button>
+          <button id="btn-victory-menu" class="secondary-btn">☰ Menu</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/assets.js?v=15"></script>
+  <script src="js/levels.js?v=15"></script>
+  <script src="js/game.js?v=15"></script>
+</body>
+</html>
