@@ -156,6 +156,9 @@ const Assets = (() => {
 
   function setMasterVolume(val) {
     masterVolume = Math.max(0, Math.min(1, val));
+    if (bgmGain && audioCtx) {
+      bgmGain.gain.setTargetAtTime(muted ? 0 : 0.06 * masterVolume, audioCtx.currentTime, 0.05);
+    }
   }
 
   function getMasterVolume() {
@@ -164,6 +167,9 @@ const Assets = (() => {
 
   function toggleMute() {
     muted = !muted;
+    if (bgmGain && audioCtx) {
+      bgmGain.gain.setTargetAtTime(muted ? 0 : 0.06 * masterVolume, audioCtx.currentTime, 0.05);
+    }
     return muted;
   }
 
@@ -171,5 +177,62 @@ const Assets = (() => {
     return muted;
   }
 
-  return { loadAll, images, playSound, toggleMute, isMuted, setMasterVolume, getMasterVolume };
+  // ==================== TRILHA SONORA SUAVE DE FUNDO ====================
+  let audioCtx = null;
+  let bgmGain = null;
+  let bgmTimer = null;
+  let bgmStep = 0;
+
+  const MELODY = [
+    523.25, 0, 659.25, 783.99, 659.25, 0, 523.25, 587.33,
+    659.25, 0, 587.33, 523.25, 440.00, 0, 493.88, 523.25,
+    587.33, 0, 659.25, 698.46, 659.25, 0, 587.33, 523.25,
+    493.88, 0, 587.33, 659.25, 523.25, 0, 392.00, 0,
+  ];
+  const BASS = [
+    261.63, 0, 196.00, 0, 261.63, 0, 196.00, 0,
+    220.00, 0, 164.81, 0, 220.00, 0, 196.00, 0,
+    174.61, 0, 220.00, 0, 196.00, 0, 246.94, 0,
+    196.00, 0, 146.83, 0, 261.63, 0, 196.00, 0,
+  ];
+
+  function playNote(freq, duration, type, relGain) {
+    if (!audioCtx || !bgmGain || freq <= 0) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.exponentialRampToValueAtTime(relGain, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(g);
+    g.connect(bgmGain);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  }
+
+  function startMusic() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!audioCtx) {
+      audioCtx = new AudioCtx();
+      bgmGain = audioCtx.createGain();
+      bgmGain.gain.value = muted ? 0 : 0.06 * masterVolume;
+      bgmGain.connect(audioCtx.destination);
+    }
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+    if (bgmTimer) return;
+    bgmTimer = setInterval(() => {
+      if (muted || masterVolume <= 0) return;
+      const idx = bgmStep % MELODY.length;
+      playNote(MELODY[idx], 0.19, "triangle", 0.7);
+      playNote(BASS[idx], 0.22, "sine", 0.5);
+      bgmStep++;
+    }, 220);
+  }
+
+  return { loadAll, images, playSound, toggleMute, isMuted, setMasterVolume, getMasterVolume, startMusic };
 })();

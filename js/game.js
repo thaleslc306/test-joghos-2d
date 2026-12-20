@@ -286,6 +286,7 @@
     if (document.activeElement && document.activeElement.tagName === "BUTTON") {
       document.activeElement.blur();
     }
+    Assets.startMusic();
     hp = 3;
     totalCoinsCollected = 0;
     loadLevel(startIdx);
