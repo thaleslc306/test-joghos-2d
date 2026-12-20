@@ -72,6 +72,7 @@
   let enemies = [];
   let movingPlatforms = [];
   let decorations = [];
+  let projectiles = [];
   let particles = [];
   let goal = null;
 
@@ -302,6 +303,7 @@
     coins = [];
     shields = [];
     spikes = [];
+    projectiles = [];
     particles = [];
     goal = null;
     levelCoins = 0;
@@ -336,7 +338,7 @@
           spikes.push({ x: wx + 8, y: wy + TILE - 16, w: TILE - 16, h: 16, tileX: wx, tileY: wy });
           grid[r][c] = ".";
         } else if (ch === "F") {
-          goal = { x: wx + 4, y: wy - TILE * 0.4, w: TILE - 8, h: TILE * 1.4, tileX: wx, tileY: wy };
+          goal = { x: wx + 4, y: wy - TILE, w: TILE - 8, h: TILE * 2, tileX: wx, tileY: wy };
           grid[r][c] = ".";
         }
       }
@@ -355,6 +357,8 @@
         row: e.row,
         vx: speed,
         dir: 1,
+        shoots: !!e.shoots,
+        shootTimer: 1.4 + Math.random() * 1.0,
       };
     });
 
@@ -631,7 +635,7 @@
     }
 
     // 8. Espinhos (caixa de dano justa, só quando encostar mesmo)
-    const playerHitbox = insetRect(player, 5, 4);
+    const playerHitbox = insetRect(player, 8, 6);
     for (const sp of spikes) {
       if (rectOverlap(playerHitbox, sp)) {
         handleHazardHit(sp.x + sp.w / 2);
@@ -659,9 +663,45 @@
         en.x = nextX;
       }
 
-      const enHitbox = insetRect(en, 7, 8);
+      // Inimigos atiradores lançam bolas de fogo quando o jogador está perto
+      if (en.shoots) {
+        en.shootTimer -= dt;
+        const distToPlayer = Math.abs(player.x - en.x);
+        if (en.shootTimer <= 0 && distToPlayer < 420) {
+          en.shootTimer = 2.6;
+          const shootDir = player.x < en.x ? -1 : 1;
+          projectiles.push({
+            x: en.x + en.w / 2,
+            y: en.y + 8,
+            w: 16,
+            h: 16,
+            vx: shootDir * 210,
+            life: 2.5,
+          });
+        }
+      }
+
+      const enHitbox = insetRect(en, 9, 10);
       if (rectOverlap(playerHitbox, enHitbox)) {
         handleHazardHit(en.x + en.w / 2);
+        if (gameState !== "playing") return;
+      }
+    }
+
+    // 9b. Projéteis dos inimigos
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+      const pr = projectiles[i];
+      pr.x += pr.vx * dt;
+      pr.life -= dt;
+      const prCol = Math.floor((pr.x + pr.w / 2) / TILE);
+      const prRow = Math.floor((pr.y + pr.h / 2) / TILE);
+      if (pr.life <= 0 || isSolidTile(prCol, prRow)) {
+        projectiles.splice(i, 1);
+        continue;
+      }
+      if (rectOverlap(playerHitbox, pr)) {
+        projectiles.splice(i, 1);
+        handleHazardHit(pr.x + pr.w / 2);
         if (gameState !== "playing") return;
       }
     }
@@ -749,18 +789,20 @@
     const extraBottomPx = Math.max(0, logicalHeight - worldOffsetY - LOGICAL_HEIGHT);
     const extraRows = Math.ceil(extraBottomPx / TILE);
 
-    // 1º: Desenha água (Mundo 1) ou lava/areia líquida (Mundo 2) nos buracos,
-    // antes dos blocos de chão para nunca invadir nem comer as bordas.
+    // 1º: Desenha água (Mundo 1) ou lava/areia líquida (Mundo 2) dentro do buraco,
+    // bem abaixo da linha do chão e sem sobrepor blocos vizinhos.
     if (hazardLiquid) {
-      const waveY = Math.sin(animTime * 1.5) * 1.5;
+      const waveY = Math.sin(animTime * 1.5) * 1.2;
       for (let c = startCol; c <= endCol; c++) {
         if (grid[ROWS - 1][c] === ".") {
           const dx = Math.floor(c * TILE - cameraX);
-          const dy = (ROWS - 1) * TILE;
-          ctx.drawImage(hazardLiquid, dx, dy + 8 + waveY, TILE + 1, TILE - 6);
+          const nextDx = Math.floor((c + 1) * TILE - cameraX);
+          const colW = nextDx - dx;
+          const topY = (ROWS - 1) * TILE + 14 + waveY;
+          ctx.drawImage(hazardLiquid, dx, topY, colW, TILE - 12);
           if (deepLiquid) {
             for (let er = 1; er <= extraRows; er++) {
-              ctx.drawImage(deepLiquid, dx, (ROWS - 1 + er) * TILE, TILE + 1, TILE + 1);
+              ctx.drawImage(deepLiquid, dx, (ROWS - 1 + er) * TILE, colW, TILE + 1);
             }
           }
         }
@@ -865,9 +907,12 @@
 
     const imgs = Assets.images;
 
-    // Decorações de fundo
+    // Decorações de fundo (incluindo tochas animadas)
     for (const deco of decorations) {
-      const img = imgs[deco.type];
+      let img = imgs[deco.type];
+      if (deco.type === "torch") {
+        img = Math.floor(animTime * 6) % 2 === 0 ? imgs.torch_on_a : imgs.torch_on_b;
+      }
       if (img) {
         ctx.drawImage(img, Math.round(deco.x - cameraX), deco.y, TILE, TILE);
       }
@@ -918,20 +963,40 @@
       }
     }
 
-    // Bandeira de saída + Porta logo após a bandeira
+    // Bandeira de saída (1 bloco mais alta) + Portal logo após a bandeira
     if (goal) {
       const flagPrefix = levelData.theme === "sand" ? "flag_yellow" : "flag_green";
       const flagImg = Math.floor(animTime * 4) % 2 === 0 ? imgs[`${flagPrefix}_a`] : imgs[`${flagPrefix}_b`];
+      const flagX = Math.round(goal.tileX - cameraX);
+      // Mastro estendido
+      ctx.fillStyle = "#475569";
+      ctx.fillRect(flagX + 8, goal.tileY - TILE + 12, 5, TILE * 2 - 12);
       if (flagImg) {
-        ctx.drawImage(flagImg, Math.round(goal.tileX - cameraX), goal.tileY - 12, TILE, TILE + 12);
+        ctx.drawImage(flagImg, flagX, goal.tileY - TILE - 8, TILE, TILE + 8);
       }
-      const doorX = Math.round(goal.tileX + TILE * 1.3 - cameraX);
-      if (imgs.door_open) {
-        ctx.drawImage(imgs.door_open, doorX, goal.tileY, TILE, TILE);
-      }
-      if (imgs.door_open_top) {
-        ctx.drawImage(imgs.door_open_top, doorX, goal.tileY - TILE, TILE, TILE);
-      }
+
+      // Portal brilhante depois da bandeira (decorativo de chegada)
+      const portalX = Math.round(goal.tileX + TILE * 1.6 - cameraX);
+      const portalY = goal.tileY + 6;
+      ctx.save();
+      const pulse = 1 + Math.sin(animTime * 4) * 0.08;
+      ctx.translate(portalX, portalY);
+      ctx.scale(pulse, pulse);
+      const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, 32);
+      grad.addColorStop(0, "#ffffff");
+      grad.addColorStop(0.35, "#38bdf8");
+      grad.addColorStop(0.75, "#8b5cf6");
+      grad.addColorStop(1, "rgba(139, 92, 246, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 22, 34, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#e0f2fe";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 14, 24, animTime * 1.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Inimigos
@@ -947,6 +1012,24 @@
         if (en.dir > 0) ctx.scale(-1, 1);
         ctx.drawImage(img, -22, -26, 44, 44);
         ctx.restore();
+      }
+    }
+
+    // Projéteis dos inimigos
+    for (const pr of projectiles) {
+      const px = Math.round(pr.x - cameraX);
+      const py = Math.round(pr.y);
+      if (imgs.fireball) {
+        ctx.save();
+        ctx.translate(px + pr.w / 2, py + pr.h / 2);
+        ctx.rotate(animTime * 10 * Math.sign(pr.vx));
+        ctx.drawImage(imgs.fireball, -14, -14, 28, 28);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = "#f97316";
+        ctx.beginPath();
+        ctx.arc(px + pr.w / 2, py + pr.h / 2, 8, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
 

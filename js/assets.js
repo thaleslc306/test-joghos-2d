@@ -45,9 +45,10 @@ const Assets = (() => {
     lava_top: "assets/tiles/lava_top.png",
     lava: "assets/tiles/lava.png",
 
-    // Porta de saída após a bandeira
+    // Porta / Projéteis
     door_open: "assets/tiles/door_open.png",
     door_open_top: "assets/tiles/door_open_top.png",
+    fireball: "assets/tiles/fireball.png",
 
     // Moving platform & props
     bridge: "assets/tiles/bridge.png",
@@ -56,6 +57,11 @@ const Assets = (() => {
     cactus: "assets/tiles/cactus.png",
     rock: "assets/tiles/rock.png",
     grass_deco: "assets/tiles/grass.png",
+    mushroom_red: "assets/tiles/mushroom_red.png",
+    mushroom_brown: "assets/tiles/mushroom_brown.png",
+    fence: "assets/tiles/fence.png",
+    torch_on_a: "assets/tiles/torch_on_a.png",
+    torch_on_b: "assets/tiles/torch_on_b.png",
     sign_exit: "assets/tiles/sign_exit.png",
     sign_right: "assets/tiles/sign_right.png",
 
